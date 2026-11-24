@@ -42,6 +42,10 @@ TV-specific (probar cuál funciona en tu Hisense VIDAA):
   power         — encendido/apagado
   consumer:XXXX — enviar cualquier código Consumer en hex, ej. consumer:0060
 
+Presencia BT:
+  presence         — ver estado de todos los dispositivos monitorizados
+  presence:MAC     — ver estado de un dispositivo concreto
+
 Numbers & letters:
   Type any single character: a-z, A-Z, 0-9, space
 
@@ -170,6 +174,13 @@ def parse_input(text: str) -> dict | None:
             print(f"Formato incorrecto: consumer:XXXX donde XXXX es hex, ej. consumer:0060")
             return None
         return {"action": "consumer", "usage": usage}
+
+    # presence — query BT presence detector
+    if text.lower() == "presence":
+        return {"action": "presence"}
+    if text.lower().startswith("presence:"):
+        mac = text[9:].strip().upper()
+        return {"action": "presence", "mac": mac}
 
     # Named alias
     lower = text.lower()

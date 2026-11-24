@@ -4,6 +4,7 @@
 **/.db*
 *.json*
 **/.json*
+!*.json.example
 *.csv*
 **/.csv*
 **/__pycache__/

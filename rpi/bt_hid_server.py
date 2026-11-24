@@ -27,6 +27,7 @@ import time
 import dbus
 
 from pairing_agent import PairingManager
+from presence import PresenceDetector
 from hid import (
     HID_DESCRIPTOR,
     KEY_CODES,
@@ -65,8 +66,10 @@ _ASCII_TO_HID[' '] = (MOD_NONE, KEY_CODES["SPACE"])
 
 
 class BTHIDKeyboard:
-    def __init__(self, pairing_manager: PairingManager):
+    def __init__(self, pairing_manager: PairingManager,
+                 presence: PresenceDetector | None = None):
         self._pairing = pairing_manager
+        self._presence = presence
         self._ctrl_server: socket.socket | None = None
         self._intr_server: socket.socket | None = None
         self._ctrl_client: socket.socket | None = None
@@ -284,6 +287,17 @@ class BTHIDKeyboard:
             self._pairing.provide_pin(code)
             return f"pin:{code} sent to pairing agent"
 
+        if action == "presence":
+            if self._presence is None:
+                return "presence detector not configured"
+            mac = msg.get("mac", "").upper()
+            if mac:
+                status = self._presence.is_present(mac)
+                if status is None:
+                    return f"unknown device: {mac}"
+                return f"presence:{mac}:{'present' if status else 'absent'}"
+            return json.dumps(self._presence.get_status())
+
         return f"Unknown action: {action}"
 
     @property
@@ -314,8 +328,8 @@ def handle_tcp_client(conn: socket.socket, addr: tuple, keyboard: BTHIDKeyboard)
                 except json.JSONDecodeError as e:
                     conn.sendall(f'{{"error": "bad json: {e}"}}\n'.encode())
                     continue
-                # pin action is allowed even before HID connection (pairing phase)
-                if not keyboard.is_connected and msg.get("action") != "pin":
+                action = msg.get("action", "").lower()
+                if not keyboard.is_connected and action not in ("pin", "presence"):
                     conn.sendall(b'{"error": "no BT connection"}\n')
                     continue
                 result = keyboard.dispatch(msg)
@@ -349,6 +363,8 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=5555, help="TCP command port")
     parser.add_argument("--no-sdp", action="store_true",
                         help="Skip RegisterProfile/SDP (useful for testing TV discovery)")
+    parser.add_argument("--presence-config", default=None,
+                        help="Path to presence_config.json (default: same dir as this script)")
     args = parser.parse_args()
 
     if sys.platform != "linux":
@@ -357,7 +373,13 @@ def main() -> None:
     pairing = PairingManager()
     pairing.start()
 
-    keyboard = BTHIDKeyboard(pairing)
+    if args.presence_config:
+        presence = PresenceDetector.from_config(args.presence_config)
+    else:
+        presence = PresenceDetector.from_config()
+    presence.start()
+
+    keyboard = BTHIDKeyboard(pairing, presence=presence)
 
     # 1. Open L2CAP sockets FIRST — before the adapter becomes discoverable.
     #    This prevents the race where the TV auto-connects before we're listening.

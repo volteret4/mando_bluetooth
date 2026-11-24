@@ -1,0 +1,16 @@
+{
+    "devices": {
+        "AA:BB:CC:DD:EE:FF": {
+            "name": "Mi movil",
+            "on_arrive": "",
+            "on_leave": ""
+        }
+    },
+    "scan_interval": 15,
+    "absent_threshold": 3,
+    "home_assistant": {
+        "url": "http://192.168.1.X:8123",
+        "token": "TU_TOKEN_DE_LARGA_DURACION",
+        "notify_service": "notify.mobile_app_tu_movil"
+    }
+}
